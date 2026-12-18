@@ -96,3 +96,16 @@ class FriendlyErrors(unittest.TestCase):
         r = self._run("definitely-not-here.csv")
         self.assertEqual(r.returncode, 2)
         self.assertNotIn("Traceback", r.stderr)
+
+
+class FoodOrders(unittest.TestCase):
+    def test_ordinary_food_orders_are_not_memberships(self):
+        txns = [Txn(date(2026, m, 5), "SWIGGY ORDER BANGALORE", a)
+                for m, a in [(1, 312.0), (2, 189.5), (3, 455.0), (4, 220.0)]]
+        names = [s.name for s in detect(txns, today=date(2026, 4, 20))]
+        self.assertNotIn("Swiggy One", names)
+
+    def test_swiggy_one_membership_is_found(self):
+        txns = [Txn(date(2026, m, 5), "SWIGGY ONE MEMBERSHIP", 149.0) for m in (1, 2, 3, 4)]
+        names = [s.name for s in detect(txns, today=date(2026, 4, 20))]
+        self.assertIn("Swiggy One", names)
