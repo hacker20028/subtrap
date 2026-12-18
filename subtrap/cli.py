@@ -5,7 +5,8 @@ from datetime import date
 from pathlib import Path
 
 from . import __version__
-from .detect import detect
+from .detect import detect, overlaps
+from .merchants import kind
 from .io import load_csv, load_ofx
 from .report import render_html
 from .ics import render_ics
@@ -59,7 +60,7 @@ def main(argv=None):
         Path(a.ics).write_text(render_ics(subs, today), encoding="utf-8", newline="")
         print(f"  reminders written to {a.ics}", file=sys.stderr)
     if a.json:
-        json.dump([{**s.__dict__, "first": str(s.first), "last": str(s.last), "currency": cur or None} for s in subs], sys.stdout, indent=2)
+        json.dump([{**s.__dict__, "first": str(s.first), "last": str(s.last), "currency": cur or None, "kind": kind(s.name)} for s in subs], sys.stdout, indent=2)
         print()
         return
     active = [s for s in subs if "looks stopped" not in s.flags]
@@ -74,3 +75,10 @@ def main(argv=None):
             print(f"  {'':<22} cancel: {s.cancel_url}")
     total = sum(s.yearly_cost for s in active)
     print(f"\n  Total: {fmt(total, cur)} a year ({fmt(total / 12, cur)} a month)\n")
+    dupes = overlaps(subs)
+    for k, group in dupes:
+        names = ", ".join(s.name for s in group)
+        cost = sum(s.yearly_cost for s in group)
+        print(f"  Doubled up on {k}: {names} ({fmt(cost, cur)}/yr together). {'Need both?' if len(group) == 2 else f'Need all {len(group)}?'}")
+    if dupes:
+        print()

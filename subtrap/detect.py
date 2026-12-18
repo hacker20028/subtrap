@@ -3,7 +3,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from statistics import median
 
-from .merchants import cancel_url, normalize
+from .merchants import cancel_url, kind, normalize
 
 CADENCES = [  # name, typical days, tolerance, charges per year
     ("weekly", 7, 2, 52),
@@ -82,3 +82,18 @@ def detect(txns, min_charges=2, today=None):
         ))
     subs.sort(key=lambda s: ("looks stopped" in s.flags, -s.yearly_cost))
     return subs
+
+
+def overlaps(subs):
+    """Active subscriptions that do the same job: [(kind, [Subscription, ...]), ...].
+
+    Three music apps or two cloud drives is usually one too many. Stopped ones don't count.
+    """
+    by_kind = defaultdict(list)
+    for s in subs:
+        k = kind(s.name)
+        if k and "looks stopped" not in s.flags:
+            by_kind[k].append(s)
+    found = [(k, sorted(v, key=lambda s: -s.yearly_cost)) for k, v in by_kind.items() if len(v) > 1]
+    found.sort(key=lambda kv: -sum(s.yearly_cost for s in kv[1]))
+    return found

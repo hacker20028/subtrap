@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from datetime import date
 
-from subtrap import detect, load_csv
+from subtrap import detect, load_csv, overlaps
 from subtrap.io import Txn
 from subtrap.merchants import normalize
 
@@ -62,6 +62,27 @@ class Stopped(unittest.TestCase):
         t = [Txn(date(2025, m, 1), "HULU", 7.99) for m in (1, 2, 3)]
         s = detect(t, today=date(2025, 12, 1))[0]
         self.assertIn("looks stopped", s.flags)
+
+
+class Overlaps(unittest.TestCase):
+    def _monthly(self, desc, amount, months=(1, 2, 3, 4)):
+        return [Txn(date(2026, m, 3), desc, amount) for m in months]
+
+    def test_two_streaming_services_flagged(self):
+        t = self._monthly("NETFLIX.COM", 17.99) + self._monthly("HULU 877-824", 7.99) + self._monthly("SPOTIFY USA", 11.99)
+        found = overlaps(detect(t, today=date(2026, 4, 10)))
+        self.assertEqual(len(found), 1)
+        k, group = found[0]
+        self.assertEqual(k, "video streaming")
+        self.assertEqual([s.name for s in group], ["Netflix", "Hulu"])
+
+    def test_stopped_service_is_not_a_duplicate(self):
+        t = self._monthly("DROPBOX*PLUS", 11.99, months=(1, 2, 3)) + self._monthly("GOOGLE ONE", 2.99, months=(7, 8, 9, 10))
+        subs = detect(t, today=date(2026, 10, 10))
+        self.assertEqual(overlaps(subs), [])
+
+    def test_sample_has_no_overlap(self):
+        self.assertEqual(overlaps(detect(load_csv(SAMPLE), today=date(2026, 4, 20))), [])
 
 
 if __name__ == "__main__":

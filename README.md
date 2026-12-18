@@ -29,7 +29,8 @@ $ subtrap statement.csv
   negative or positive charges, `$`, parentheses...).
 - **Catches the sneaky stuff:** trials that turned paid, price hikes, yearly renewals
   you forgot about, and subscriptions that already stopped.
-- **Tells you where to cancel** for common services.
+- **Tells you where to cancel** for common services, and when you're paying twice
+  for the same job (Netflix + Hulu + Disney+, Dropbox + Google One...).
 
 ## Install
 
@@ -74,7 +75,7 @@ Your bank's file still doesn't load? Post just its header row (no amounts) in
 - [x] Non-USD currencies and locale date formats out of the box (India first)
 - [x] A simple HTML report you can open in a browser
 - [x] Reminder file (.ics) before each renewal
-- [ ] "Duplicate services" warnings (three music apps?)
+- [x] "Duplicate services" warnings (three streaming apps? two cloud drives?)
 
 ## Contributing
 

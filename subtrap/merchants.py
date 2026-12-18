@@ -61,6 +61,22 @@ KNOWN = {
 # Indian UPI/NACH narrations carry VPAs, IFSC codes and reference numbers around the merchant name.
 _UPI_JUNK = re.compile(r"\S+@\S+|\b[a-z]{4}0[a-z0-9]{6}\b|\b(upi|nach|ach d|imps|neft|rtgs|mandate|autopay|si|mmt|bil|onl|vps|ips)\b", re.I)
 
+# services that mostly do the same job; two or more of a kind is worth a second look
+KINDS = {
+    "video streaming": ["Netflix", "Disney+", "Hulu", "Max", "Paramount+", "Peacock",
+                        "JioHotstar", "ZEE5", "SonyLIV", "Airtel Xstream", "Crunchyroll"],
+    "music": ["Spotify", "YouTube Premium"],
+    "cloud storage": ["Dropbox", "Google One", "iCloud", "Microsoft 365"],
+    "AI chat": ["ChatGPT", "Claude"],
+    "game subscriptions": ["Xbox Game Pass", "PlayStation Plus", "Nintendo Online"],
+    "fitness": ["Peloton", "Planet Fitness", "Cult.fit"],
+    "food delivery": ["DashPass", "Uber One", "Swiggy One", "Zomato Gold"],
+    "VPN": ["NordVPN", "ExpressVPN"],
+    "meditation": ["Headspace", "Calm"],
+    "design tools": ["Adobe", "Canva"],
+}
+KIND_OF = {name: kind for kind, names in KINDS.items() for name in names}
+
 _NOISE = re.compile(
     r"(\b(pos|ach|debit|card|purchase|recurring|payment|online|www|com|inc|llc|ltd|us|usa)\b"
     r"|#?\d{3,}|\*|x{3,}\d*|\b[a-z]{2}\s*$|[^a-z0-9+ ])"
@@ -81,3 +97,7 @@ def normalize(desc):
 def cancel_url(name):
     k = KNOWN.get(name)
     return k[1] if k else None
+
+
+def kind(name):
+    return KIND_OF.get(name)
