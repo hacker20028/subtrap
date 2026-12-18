@@ -9,6 +9,7 @@ from .detect import detect
 from .io import load_csv, load_ofx
 from .report import render_html
 from .ics import render_ics
+from .money import CURRENCIES, fmt
 
 
 def main(argv=None):
@@ -17,11 +18,12 @@ def main(argv=None):
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.add_argument("--html", metavar="FILE", help="also write a report you can open in a browser")
     p.add_argument("--ics", metavar="FILE", help="calendar reminders 3 days before each renewal")
-    p.add_argument("--dayfirst", action="store_true", help="CSV dates look like 31/01/2026")
+    p.add_argument("--dayfirst", action="store_true", default=None, help="CSV dates look like 31/01/2026 (usually guessed for you)")
+    p.add_argument("--currency", metavar="CODE", help="show amounts in this currency, e.g. INR, EUR, GBP (usually guessed for you)")
     p.add_argument("--charges-positive", action="store_true", help="your CSV writes charges as positive numbers")
     p.add_argument("--version", action="version", version=f"subtrap {__version__}")
     a = p.parse_args(argv)
-    txns = []
+    txns, seen = [], []
     for path in a.statement:
         if Path(path).suffix.lower() in {".ofx", ".qfx"}:
             try:
@@ -30,7 +32,11 @@ def main(argv=None):
                 p.error(f"{path}: {e}")
         else:
             try:
-                txns += load_csv(path, charges_negative=False if a.charges_positive else None, dayfirst=a.dayfirst)
+                info = {}
+                txns += load_csv(path, charges_negative=False if a.charges_positive else None,
+                                 dayfirst=a.dayfirst, info=info)
+                if info.get("currency"):
+                    seen.append(info["currency"])
             except OSError as e:
                 p.error(f"{path}: {e.strerror or e}")
             except (ValueError, UnicodeError) as e:
@@ -41,16 +47,19 @@ def main(argv=None):
                 elif "date" in str(e) and not a.dayfirst:
                     hint = "\n  If your dates look like 31/01/2026, try --dayfirst."
                 p.error(f"{path}: {e}{hint}")
+    cur = (a.currency or (max(set(seen), key=seen.count) if seen else "")).upper()
+    if a.currency and cur not in CURRENCIES and not cur.isalpha():
+        p.error(f"--currency: {a.currency!r} isn't a currency code like INR or EUR")
     today = max((t.day for t in txns), default=date.today())
     subs = detect(txns, today=today)
     if a.html:
-        Path(a.html).write_text(render_html(subs, today), encoding="utf-8")
+        Path(a.html).write_text(render_html(subs, today, cur), encoding="utf-8")
         print(f"  report written to {a.html}", file=sys.stderr)
     if a.ics:
         Path(a.ics).write_text(render_ics(subs, today), encoding="utf-8", newline="")
         print(f"  reminders written to {a.ics}", file=sys.stderr)
     if a.json:
-        json.dump([{**s.__dict__, "first": str(s.first), "last": str(s.last)} for s in subs], sys.stdout, indent=2)
+        json.dump([{**s.__dict__, "first": str(s.first), "last": str(s.last), "currency": cur or None} for s in subs], sys.stdout, indent=2)
         print()
         return
     active = [s for s in subs if "looks stopped" not in s.flags]
@@ -60,8 +69,8 @@ def main(argv=None):
     print(f"\n  subtrap found {len(active)} active subscription(s)\n")
     for s in subs:
         tag = "  " + ", ".join(s.flags) if s.flags else ""
-        print(f"  {s.name:<22} {s.amount:>8.2f} {s.cadence:<9} = {s.yearly_cost:>8.2f}/yr{tag}")
+        print(f"  {s.name:<22} {fmt(s.amount, cur):>11} {s.cadence:<9} = {fmt(s.yearly_cost, cur):>12}/yr{tag}")
         if s.cancel_url and "looks stopped" not in s.flags:
             print(f"  {'':<22} cancel: {s.cancel_url}")
     total = sum(s.yearly_cost for s in active)
-    print(f"\n  Total: {total:,.2f} a year ({total / 12:,.2f} a month)\n")
+    print(f"\n  Total: {fmt(total, cur)} a year ({fmt(total / 12, cur)} a month)\n")

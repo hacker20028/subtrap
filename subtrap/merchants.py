@@ -39,6 +39,10 @@ KNOWN = {
     "SonyLIV": (["sonyliv", "sony liv"], "https://www.sonyliv.com"),
     "Swiggy One": (["swiggy one"], "https://www.swiggy.com"),
     "Zomato Gold": (["zomato gold"], "https://www.zomato.com"),
+    "Times Prime": (["times prime", "timesprime"], None),
+    "Cult.fit": (["cult.fit", "cultfit", "curefit"], None),
+    "Tata Play": (["tata play", "tataplay", "tata sky"], None),
+    "Airtel Xstream": (["xstream"], None),
     "Crunchyroll": (["crunchyroll"], "https://www.crunchyroll.com/account/membership"),
     "Twitch": (["twitch"], "https://www.twitch.tv/subscriptions"),
     "Notion": (["notion.so", "notion labs"], "https://www.notion.so/help/upgrade-or-downgrade-your-plan"),
@@ -54,6 +58,9 @@ KNOWN = {
     "Walmart+": (["walmart+", "walmart plus", "wmt plus"], "https://www.walmart.com/plus/account"),
 }
 
+# Indian UPI/NACH narrations carry VPAs, IFSC codes and reference numbers around the merchant name.
+_UPI_JUNK = re.compile(r"\S+@\S+|\b[a-z]{4}0[a-z0-9]{6}\b|\b(upi|nach|ach d|imps|neft|rtgs|mandate|autopay|si|mmt|bil|onl|vps|ips)\b", re.I)
+
 _NOISE = re.compile(
     r"(\b(pos|ach|debit|card|purchase|recurring|payment|online|www|com|inc|llc|ltd|us|usa)\b"
     r"|#?\d{3,}|\*|x{3,}\d*|\b[a-z]{2}\s*$|[^a-z0-9+ ])"
@@ -66,7 +73,7 @@ def normalize(desc):
     for name, (words, _) in KNOWN.items():
         if any(w in low for w in words):
             return name
-    key = _NOISE.sub(" ", low)
+    key = _NOISE.sub(" ", _UPI_JUNK.sub(" ", low))
     key = " ".join(key.split()[:3])
     return key.title() or desc.strip()
 

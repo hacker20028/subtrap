@@ -8,12 +8,25 @@ from html import unescape
 from pathlib import Path
 from xml.etree import ElementTree
 
-DATE_COLS = ["date", "transaction date", "posted date", "posting date", "trans. date", "booking date"]
-DESC_COLS = ["description", "merchant", "payee", "name", "details", "narrative", "memo"]
-AMT_COLS = ["amount", "transaction amount", "amount (usd)", "value"]
-DEBIT_COLS = ["debit", "withdrawal", "withdrawals", "money out"]
-CREDIT_COLS = ["credit", "deposit", "deposits", "money in"]
-DATE_FORMATS = ["%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d", "%d %b %Y", "%b %d, %Y"]
+from .money import guess_currency
+
+# Header names, compared after lowercasing and dropping punctuation and "(INR)"-style notes.
+# Earlier names win, so a real transaction date beats a value date.
+DATE_COLS = ["date", "transaction date", "txn date", "tran date", "trans date", "posted date", "posting date",
+             "booking date", "value date", "value dt"]
+DESC_COLS = ["description", "narration", "particulars", "transaction remarks", "remarks", "transaction details",
+             "merchant", "payee", "name", "details", "narrative", "memo"]
+AMT_COLS = ["amount", "transaction amount", "txn amount", "value"]
+DEBIT_COLS = ["debit", "debit amount", "withdrawal", "withdrawals", "withdrawal amt", "withdrawal amount",
+              "money out", "dr", "dr amount", "paid out"]
+CREDIT_COLS = ["credit", "credit amount", "deposit", "deposits", "deposit amt", "deposit amount",
+               "money in", "cr", "cr amount", "paid in"]
+DRCR_COLS = ["dr cr", "cr dr", "drcr", "type", "transaction type", "debit credit"]
+_MONTHFIRST = ["%m/%d/%Y", "%m/%d/%y", "%m-%d-%Y"]
+_DAYFIRST = ["%d/%m/%Y", "%d/%m/%y", "%d-%m-%Y", "%d-%m-%y", "%d.%m.%Y", "%d.%m.%y"]
+_UNAMBIGUOUS = ["%Y-%m-%d", "%Y/%m/%d", "%Y.%m.%d", "%d %b %Y", "%d %b %y", "%d-%b-%Y", "%d-%b-%y",
+                "%d/%b/%Y", "%d %B %Y", "%b %d, %Y", "%B %d, %Y", "%b %d %Y"]
+DATE_FORMATS = _UNAMBIGUOUS + _MONTHFIRST + _DAYFIRST
 
 
 @dataclass(frozen=True)
@@ -23,8 +36,15 @@ class Txn:
     amount: float  # positive = money out (a charge)
 
 
+def _key(h):
+    h = re.sub(r"\(.*?\)", " ", (h or "").lower())
+    return " ".join(re.sub(r"[^a-z]+", " ", h).split())
+
+
 def _find(header, names):
-    low = {h.strip().lower(): h for h in header}
+    low = {}
+    for h in header:
+        low.setdefault(_key(h), h)
     for n in names:
         if n in low:
             return low[n]
@@ -32,8 +52,8 @@ def _find(header, names):
 
 
 def parse_date(s, dayfirst=False):
-    s = s.strip()
-    fmts = DATE_FORMATS if not dayfirst else ["%d/%m/%Y", "%d-%m-%Y"] + DATE_FORMATS
+    s = " ".join(s.strip().split()[:1]) if re.match(r"^\S+\s+\d{1,2}:\d{2}", s.strip()) else s.strip()
+    fmts = _UNAMBIGUOUS + (_DAYFIRST + _MONTHFIRST if dayfirst else _MONTHFIRST + _DAYFIRST)
     for f in fmts:
         try:
             return datetime.strptime(s, f).date()
@@ -43,49 +63,131 @@ def parse_date(s, dayfirst=False):
 
 
 def parse_amount(s):
+    """'Rs.1,23,456.78' -> 123456.78, '1.234,56 €' -> 1234.56, '499.00 Dr' -> -499.0, '(9.99)' -> -9.99."""
     s = (s or "").strip()
     if not s:
         return None
-    neg = s.startswith("(") and s.endswith(")")
-    s = re.sub(r"[^\d.\-]", "", s)
-    if s in ("", "-", "."):
+    low = s.lower()
+    neg = (s.startswith("(") and s.endswith(")")) or bool(re.search(r"\bdr\.?$", low))
+    if re.search(r"\bcr\.?$", low):
+        neg = False
+    num = re.sub(r"[^\d.,\-]", "", re.sub(r"[a-z]+\.", " ", low))  # 'rs.' must not leave a stray dot
+    if num.startswith("-"):
+        neg, num = True, num[1:]
+    num = num.replace("-", "")
+    if "," in num and "." in num:
+        dec = "," if num.rfind(",") > num.rfind(".") else "."
+        num = num.replace("." if dec == "," else ",", "").replace(",", ".")
+    elif "," in num:
+        if re.fullmatch(r"\d{1,3}(,\d{2,3})+", num) and not re.fullmatch(r"\d+,\d{2}", num):
+            num = num.replace(",", "")
+        else:
+            num = num.replace(",", ".")
+    elif num.count(".") > 1:
+        num = num.replace(".", "")
+    num = num.strip(".")
+    if not re.fullmatch(r"\d+(\.\d+)?", num):
         return None
-    v = float(s)
+    v = float(num)
     return -v if neg else v
 
 
-def load_csv(path, charges_negative=None, dayfirst=False):
+def _looks_dayfirst(cells):
+    """True if any numeric date has a first part above 12 (31/01/2026), False if a second part does."""
+    for c in cells:
+        m = re.match(r"\s*(\d{1,2})[/.\-](\d{1,2})[/.\-]\d{2,4}", c or "")
+        if m:
+            a, b = int(m.group(1)), int(m.group(2))
+            if a > 12 >= b:
+                return True
+            if b > 12 >= a:
+                return False
+    return None
+
+
+def _read_rows(path):
+    raw = Path(path).read_bytes()
+    for enc in ("utf-8-sig", "cp1252"):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    sample = text[:4096]
+    try:
+        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+    except csv.Error:
+        dialect = csv.excel
+    return list(csv.reader(text.splitlines(), dialect))
+
+
+def load_csv(path, charges_negative=None, dayfirst=None, info=None):
     """Return a list of Txn charges (money out, positive amounts).
 
-    charges_negative: True if your bank writes charges as negative numbers
-    (most do). None = guess from the data.
+    Works with US, UK, EU and Indian bank exports: skips the account details banks put above
+    the table, understands Debit/Credit or Withdrawal/Deposit columns, Dr/Cr markers,
+    'Rs.' and '1.234,56' style amounts, and 31/01/2026 style dates.
+
+    charges_negative: True if a single amount column writes charges as negative numbers.
+    None = guess. dayfirst: None = guess from the dates. info: optional dict that gets
+    'currency' (e.g. 'INR') and 'dayfirst'.
     """
-    with open(path, newline="", encoding="utf-8-sig") as f:
-        rows = list(csv.DictReader(f))
-    if not rows:
-        return []
-    header = rows[0].keys()
+    rows = _read_rows(path)
+    hi = None
+    for i, r in enumerate(rows[:60]):
+        if _find(r, DATE_COLS) and _find(r, DESC_COLS) and (_find(r, AMT_COLS) or _find(r, DEBIT_COLS)):
+            hi = i
+            break
+    if hi is None:
+        if not rows:
+            return []
+        raise ValueError(f"couldn't find date/description/amount columns in {[c for c in rows[0] if c]}")
+    header = [h.strip() for h in rows[hi]]
+    data = [dict(zip(header, r)) for r in rows[hi + 1:] if any(c.strip() for c in r)]
     dc, sc = _find(header, DATE_COLS), _find(header, DESC_COLS)
     ac, dbc, crc = _find(header, AMT_COLS), _find(header, DEBIT_COLS), _find(header, CREDIT_COLS)
-    if not dc or not sc or not (ac or dbc):
-        raise ValueError(f"couldn't find date/description/amount columns in {list(header)}")
-    out = []
-    raw = []
-    for r in rows:
+    tc = _find(header, DRCR_COLS)
+    if dbc and not ac:
+        ac = None
+    elif dbc and ac:
+        dbc = crc = None  # a single signed amount column is the clearer source
+    if dayfirst is None:
+        dayfirst = _looks_dayfirst(r.get(dc, "") for r in data)
+    amount_cells = [v for r in data[:200] for k, v in r.items() if k not in (sc, dc)]
+    currency = guess_currency(header + amount_cells)
+    if dayfirst is None:
+        dayfirst = currency not in ("", "USD")
+    if info is not None:
+        info.update(currency=currency, dayfirst=dayfirst)
+    raw, marked = [], False
+    for r in data:
         try:
-            d = parse_date(r[dc], dayfirst)
+            d = parse_date(r.get(dc) or "", dayfirst)
         except ValueError:
             continue
         if ac:
-            v = parse_amount(r[ac])
+            cell = r.get(ac) or ""
+            v = parse_amount(cell)
+            if v is None:
+                continue
+            kind = (r.get(tc) or "").strip().lower() if tc else ""
+            if kind[:1] in ("d", "w") or re.search(r"\bdr\.?$", cell.strip().lower()):
+                v, marked = -abs(v), True
+            elif kind[:1] in ("c",) or re.search(r"\bcr\.?$", cell.strip().lower()):
+                v, marked = abs(v), True
         else:
-            deb, cre = parse_amount(r.get(dbc)), parse_amount(r.get(crc)) if crc else None
+            deb = parse_amount(r.get(dbc))
+            cre = parse_amount(r.get(crc)) if crc else None
             v = -abs(deb) if deb else (abs(cre) if cre else None)
+            marked = True
         if v is None:
             continue
-        raw.append((d, r[sc].strip(), v))
-    if charges_negative is None:
-        charges_negative = sum(1 for _, _, v in raw if v < 0) >= len(raw) / 2 or dbc is not None
+        raw.append((d, (r.get(sc) or "").strip(), v))
+    if marked:
+        charges_negative = True
+    elif charges_negative is None:
+        charges_negative = sum(1 for _, _, v in raw if v < 0) >= len(raw) / 2
+    out = []
     for d, desc, v in raw:
         charge = -v if charges_negative else v
         if charge > 0:

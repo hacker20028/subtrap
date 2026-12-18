@@ -48,14 +48,30 @@ OFX/QFX imports read posted bank and card transactions from OFX 1.x SGML or 2.x 
 They use the statement's posted date and treat negative amounts as charges; `--dayfirst` and
 `--charges-positive` only affect CSV inputs. Currency conversion and investment records are not supported.
 
-Try it without your own data: `subtrap examples/sample.csv`
+Try it without your own data: `subtrap examples/sample.csv`, or the Indian one: `subtrap examples/sample_hdfc_india.csv`
+
+## Any country, any currency
+
+subtrap reads the CSV your bank gives you, wherever you bank:
+
+- **India:** HDFC, ICICI, SBI, Axis, Kotak style exports work as downloaded, including the account
+  details at the top, `Withdrawal Amt.` / `Deposit Amt.` columns, `Dr`/`Cr` markers, `Rs.` and
+  ₹1,23,456.78 amounts, and 31/01/26 dates. UPI and NACH narrations are cleaned up, so
+  `UPI-NETFLIX-netflixupi@hdfcbank-...` becomes Netflix. Totals print as ₹1,23,456.00.
+  Knows JioHotstar, ZEE5, SonyLIV, Swiggy One, Zomato Gold, Times Prime, Cult.fit, Tata Play and more.
+- **Europe:** `;` separated files, `12,99 €` and `1.234,56` amounts, `31.01.2026` dates.
+- **Everywhere else:** the currency is guessed from the statement (₹ $ € £ ¥ and 25+ codes).
+  Force it with `--currency INR`. Day-first dates are detected; `--dayfirst` forces it.
+
+Your bank's file still doesn't load? Post just its header row (no amounts) in
+[issue #4](https://github.com/hacker20028/subtrap/issues/4).
 
 ## Roadmap
 
 - [ ] More merchants and cancel links (help wanted, it's a one-line PR)
 - [x] OFX/QFX files
 - [ ] PDF statements
-- [ ] Non-USD currencies and locale date formats out of the box
+- [x] Non-USD currencies and locale date formats out of the box (India first)
 - [x] A simple HTML report you can open in a browser
 - [x] Reminder file (.ics) before each renewal
 - [ ] "Duplicate services" warnings (three music apps?)

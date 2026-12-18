@@ -1,8 +1,10 @@
 """A single self-contained HTML report. No scripts, no external requests."""
 from html import escape
 
+from .money import fmt
 
-def render_html(subs, today):
+
+def render_html(subs, today, currency=""):
     active = [s for s in subs if "looks stopped" not in s.flags]
     total = sum(s.yearly_cost for s in active)
     rows = []
@@ -14,7 +16,7 @@ def render_html(subs, today):
             cancel = f'<a href="{escape(s.cancel_url)}" rel="noopener noreferrer">cancel</a>'
         rows.append(
             f'<tr class="{"stopped" if stopped else ""}"><td>{escape(s.name)}{flags}</td>'
-            f"<td>{s.amount:,.2f}</td><td>{escape(s.cadence)}</td><td>{s.yearly_cost:,.2f}</td>"
+            f"<td>{escape(fmt(s.amount, currency))}</td><td>{escape(s.cadence)}</td><td>{escape(fmt(s.yearly_cost, currency))}</td>"
             f"<td>{s.charges}</td><td>{escape(str(s.last))}</td><td>{cancel}</td></tr>"
         )
     body = "\n".join(rows) or '<tr><td colspan="7">No recurring charges found.</td></tr>'
@@ -34,7 +36,7 @@ tr.stopped{{color:#999}} .note{{color:#666;font-size:.85rem;margin-top:1.5rem}}
 </style></head><body>
 <h1>subtrap</h1>
 <div>{len(active)} active subscription(s), statement up to {escape(str(today))}</div>
-<div class="total">Total: <b>{total:,.2f}</b> a year ({total / 12:,.2f} a month)</div>
+<div class="total">Total: <b>{escape(fmt(total, currency))}</b> a year ({escape(fmt(total / 12, currency))} a month)</div>
 <table><thead><tr><th>Subscription</th><th>Amount</th><th>Cadence</th><th>Per year</th><th>Charges</th><th>Last</th><th></th></tr></thead>
 <tbody>
 {body}
