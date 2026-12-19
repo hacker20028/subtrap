@@ -130,3 +130,29 @@ class FoodOrders(unittest.TestCase):
         txns = [Txn(date(2026, m, 5), "SWIGGY ONE MEMBERSHIP", 149.0) for m in (1, 2, 3, 4)]
         names = [s.name for s in detect(txns, today=date(2026, 4, 20))]
         self.assertIn("Swiggy One", names)
+
+
+class ComingUp(unittest.TestCase):
+    def test_cli_shows_renewals_due_soon(self):
+        import contextlib
+        import io
+        from datetime import timedelta
+        from subtrap.cli import main
+        today = date.today()
+        rows = ["Date,Description,Amount"]
+        for k in (3, 2, 1, 0):
+            rows.append(f"{today - timedelta(days=30 * k + 25):%Y-%m-%d},NETFLIX.COM,-15.49")
+        f = tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False)
+        f.write("\n".join(rows) + "\n")
+        f.close()
+        self.addCleanup(os.unlink, f.name)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main([f.name])
+        self.assertIn("Coming up in the next 30 days", out.getvalue())
+        self.assertIn("Netflix", out.getvalue().split("Coming up")[1])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main([f.name, "--json"])
+        import json
+        self.assertTrue(json.loads(out.getvalue())[0]["next"])

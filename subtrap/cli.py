@@ -9,7 +9,7 @@ from .detect import detect, overlaps
 from .merchants import kind
 from .io import load_csv, load_ofx
 from .report import render_html
-from .ics import render_ics
+from .ics import next_renewal, render_ics, upcoming
 from .money import CURRENCIES, fmt
 
 
@@ -22,6 +22,7 @@ def main(argv=None):
     p.add_argument("--dayfirst", action="store_true", default=None, help="CSV dates look like 31/01/2026 (usually guessed for you)")
     p.add_argument("--currency", metavar="CODE", help="show amounts in this currency, e.g. INR, EUR, GBP (usually guessed for you)")
     p.add_argument("--charges-positive", action="store_true", help="your CSV writes charges as positive numbers")
+    p.add_argument("--soon", metavar="DAYS", type=int, default=30, help="list renewals due in the next DAYS days (default 30, 0 to hide)")
     p.add_argument("--version", action="version", version=f"subtrap {__version__}")
     a = p.parse_args(argv)
     txns, seen = [], []
@@ -53,6 +54,7 @@ def main(argv=None):
         p.error(f"--currency: {a.currency!r} isn't a currency code like INR or EUR")
     today = max((t.day for t in txns), default=date.today())
     subs = detect(txns, today=today)
+    now = max(today, date.today())  # renewals are about the real calendar, even for an old statement
     if a.html:
         Path(a.html).write_text(render_html(subs, today, cur), encoding="utf-8")
         print(f"  report written to {a.html}", file=sys.stderr)
@@ -60,7 +62,8 @@ def main(argv=None):
         Path(a.ics).write_text(render_ics(subs, today), encoding="utf-8", newline="")
         print(f"  reminders written to {a.ics}", file=sys.stderr)
     if a.json:
-        json.dump([{**s.__dict__, "first": str(s.first), "last": str(s.last), "currency": cur or None, "kind": kind(s.name)} for s in subs], sys.stdout, indent=2)
+        json.dump([{**s.__dict__, "first": str(s.first), "last": str(s.last), "currency": cur or None, "kind": kind(s.name),
+                   "next": None if "looks stopped" in s.flags else str(next_renewal(s, now) or "") or None} for s in subs], sys.stdout, indent=2)
         print()
         return
     active = [s for s in subs if "looks stopped" not in s.flags]
@@ -75,6 +78,12 @@ def main(argv=None):
             print(f"  {'':<22} cancel: {s.cancel_url}")
     total = sum(s.yearly_cost for s in active)
     print(f"\n  Total: {fmt(total, cur)} a year ({fmt(total / 12, cur)} a month)\n")
+    soon = upcoming(subs, now, a.soon) if a.soon > 0 else []
+    if soon:
+        print(f"  Coming up in the next {a.soon} days (estimated dates):")
+        for when, s in soon:
+            print(f"    {when:%a %d %b}  {s.name:<22} {fmt(s.amount, cur):>11}")
+        print()
     dupes = overlaps(subs)
     for k, group in dupes:
         names = ", ".join(s.name for s in group)

@@ -21,6 +21,19 @@ def next_renewal(sub, today):
     return nxt
 
 
+def upcoming(subs, today, within=30):
+    """[(date, Subscription), ...] renewing in the next `within` days, soonest first. Stopped ones are skipped."""
+    out = []
+    for s in subs:
+        if "looks stopped" in s.flags:
+            continue
+        nxt = next_renewal(s, today)
+        if nxt is not None and (nxt - today).days <= within:
+            out.append((nxt, s))
+    out.sort(key=lambda pair: (pair[0], pair[1].name))
+    return out
+
+
 def render_ics(subs, today, days_before=3):
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//subtrap//renewal reminders//EN"]
     for s in subs:

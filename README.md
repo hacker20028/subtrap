@@ -40,6 +40,7 @@ subtrap my-statement.csv            # or several files: subtrap jan.csv feb.csv
 subtrap my-statement.csv --json     # for scripts
 subtrap my-statement.csv --html report.html   # open it in your browser
 subtrap my-statement.csv --ics renewals.ics   # calendar reminder 3 days before each renewal
+subtrap my-statement.csv --soon 14  # renewals due in the next 14 days (default 30, 0 hides it)
 subtrap statement.ofx next.qfx      # different statement formats can be combined
 ```
 
@@ -75,6 +76,7 @@ Your bank's file still doesn't load? Post just its header row (no amounts) in
 - [x] Non-USD currencies and locale date formats out of the box (India first)
 - [x] A simple HTML report you can open in a browser
 - [x] Reminder file (.ics) before each renewal
+- [x] "Coming up" list of renewals due in the next few weeks
 - [x] "Duplicate services" warnings (three streaming apps? two cloud drives?)
 
 ## Contributing
