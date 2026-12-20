@@ -83,12 +83,17 @@ _NOISE = re.compile(
 )
 
 
+# these also bill for other services under their own name ("MSFT*XBOX GAME PASS"),
+# so they only win when nothing more specific is in the description
+BILLERS = {"Microsoft 365", "Apple", "Amazon Prime"}
+
+
 def normalize(desc):
     """'NETFLIX.COM 866-579-7172 CA' -> 'Netflix'; unknown names get a cleaned key."""
     low = desc.lower()
-    for name, (words, _) in KNOWN.items():
-        if any(w in low for w in words):
-            return name
+    hits = [name for name, (words, _) in KNOWN.items() if any(w in low for w in words)]
+    if hits:
+        return next((n for n in hits if n not in BILLERS), hits[0])
     key = _NOISE.sub(" ", _UPI_JUNK.sub(" ", low))
     key = " ".join(key.split()[:3])
     return key.title() or desc.strip()

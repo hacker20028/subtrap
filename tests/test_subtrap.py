@@ -156,3 +156,28 @@ class ComingUp(unittest.TestCase):
             main([f.name, "--json"])
         import json
         self.assertTrue(json.loads(out.getvalue())[0]["next"])
+
+
+class BillingUmbrellas(unittest.TestCase):
+    """Microsoft, Apple and Amazon bill other services under their own name."""
+
+    def test_specific_service_wins_over_the_biller(self):
+        cases = {
+            "MSFT*XBOX GAME PASS": "Xbox Game Pass",
+            "MICROSOFT*XBOX GAME PASS ULT": "Xbox Game Pass",
+            "APPLE.COM/BILL ICLOUD": "iCloud",
+            "AMAZON PRIME*AUDIBLE": "Audible",
+        }
+        for desc, name in cases.items():
+            self.assertEqual(normalize(desc), name, desc)
+
+    def test_biller_alone_still_matches(self):
+        self.assertEqual(normalize("Microsoft*Microsoft 365 P"), "Microsoft 365")
+        self.assertEqual(normalize("MSFT * E0400ABC"), "Microsoft 365")
+        self.assertEqual(normalize("APPLE.COM/BILL 866-712-7753"), "Apple")
+        self.assertEqual(normalize("AMAZON PRIME*2K4LM"), "Amazon Prime")
+
+    def test_game_pass_is_not_counted_as_cloud_storage(self):
+        txns = [Txn(date(2026, m, 3), "MSFT*XBOX GAME PASS", 16.99) for m in range(1, 5)]
+        txns += [Txn(date(2026, m, 5), "GOOGLE *Google One", 1.99) for m in range(1, 5)]
+        self.assertEqual(overlaps(detect(txns, today=date(2026, 4, 10))), [])
