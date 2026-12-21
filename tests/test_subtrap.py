@@ -181,3 +181,33 @@ class BillingUmbrellas(unittest.TestCase):
         txns = [Txn(date(2026, m, 3), "MSFT*XBOX GAME PASS", 16.99) for m in range(1, 5)]
         txns += [Txn(date(2026, m, 5), "GOOGLE *Google One", 1.99) for m in range(1, 5)]
         self.assertEqual(overlaps(detect(txns, today=date(2026, 4, 10))), [])
+
+
+class IgnoreTest(unittest.TestCase):
+    def _run(self, *extra):
+        import contextlib
+        import io
+        import json
+        from subtrap.cli import main
+        here = os.path.dirname(__file__)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main([os.path.join(here, "..", "examples", "sample.csv"), "--json", *extra])
+        return [s["name"] for s in json.loads(out.getvalue())]
+
+    def test_ignore_drops_matching_names(self):
+        names = self._run("--ignore", "planet", "--ignore", "ADOBE")
+        self.assertNotIn("Planet Fitness", names)
+        self.assertNotIn("Adobe", names)
+        self.assertIn("Netflix", names)
+
+    def test_ignore_leaves_totals_out(self):
+        import contextlib
+        import io
+        from subtrap.cli import main
+        here = os.path.dirname(__file__)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main([os.path.join(here, "..", "examples", "sample.csv"), "--soon", "0", "--ignore", "adobe"])
+        self.assertIn("found 5 active", out.getvalue())
+        self.assertIn("815.40 a year", out.getvalue())

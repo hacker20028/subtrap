@@ -23,6 +23,8 @@ def main(argv=None):
     p.add_argument("--currency", metavar="CODE", help="show amounts in this currency, e.g. INR, EUR, GBP (usually guessed for you)")
     p.add_argument("--charges-positive", action="store_true", help="your CSV writes charges as positive numbers")
     p.add_argument("--soon", metavar="DAYS", type=int, default=30, help="list renewals due in the next DAYS days (default 30, 0 to hide)")
+    p.add_argument("--ignore", metavar="NAME", action="append", default=[],
+                   help="leave out charges you're happy with or that aren't subscriptions (rent, a loan EMI); repeatable, matches part of the name")
     p.add_argument("--version", action="version", version=f"subtrap {__version__}")
     a = p.parse_args(argv)
     txns, seen = [], []
@@ -54,6 +56,9 @@ def main(argv=None):
         p.error(f"--currency: {a.currency!r} isn't a currency code like INR or EUR")
     today = max((t.day for t in txns), default=date.today())
     subs = detect(txns, today=today)
+    if a.ignore:
+        drop = [w.strip().lower() for w in a.ignore if w.strip()]
+        subs = [s for s in subs if not any(w in s.name.lower() for w in drop)]
     now = max(today, date.today())  # renewals are about the real calendar, even for an old statement
     if a.html:
         Path(a.html).write_text(render_html(subs, today, cur), encoding="utf-8")

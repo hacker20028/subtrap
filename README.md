@@ -42,6 +42,7 @@ subtrap my-statement.csv --html report.html   # open it in your browser
 subtrap my-statement.csv --ics renewals.ics   # calendar reminder 3 days before each renewal
 subtrap my-statement.csv --soon 14  # renewals due in the next 14 days (default 30, 0 hides it)
 subtrap statement.ofx next.qfx      # different statement formats can be combined
+subtrap my-statement.csv --ignore rent --ignore "car loan"   # leave out things that aren't subscriptions
 ```
 
 Tip: export **3 or more months**; a year finds the annual renewals too.
