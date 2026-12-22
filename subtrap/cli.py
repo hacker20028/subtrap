@@ -8,6 +8,7 @@ from . import __version__
 from .detect import detect, overlaps
 from .merchants import kind
 from .io import load_csv, load_ofx
+from .pdf import load_pdf
 from .report import render_html
 from .ics import next_renewal, render_ics, upcoming
 from .money import CURRENCIES, fmt
@@ -15,7 +16,7 @@ from .money import CURRENCIES, fmt
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="subtrap", description="Find the subscriptions hiding in your bank statement. Nothing leaves your computer.")
-    p.add_argument("statement", nargs="+", help="one or more CSV, OFX or QFX exports from your bank or card")
+    p.add_argument("statement", nargs="+", help="one or more CSV, OFX, QFX or PDF statements from your bank or card")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.add_argument("--html", metavar="FILE", help="also write a report you can open in a browser")
     p.add_argument("--ics", metavar="FILE", help="calendar reminders 3 days before each renewal")
@@ -32,6 +33,14 @@ def main(argv=None):
         if Path(path).suffix.lower() in {".ofx", ".qfx"}:
             try:
                 txns += load_ofx(path)
+            except (OSError, ValueError) as e:
+                p.error(f"{path}: {e}")
+        elif Path(path).suffix.lower() == ".pdf":
+            try:
+                info = {}
+                txns += load_pdf(path, dayfirst=a.dayfirst, info=info)
+                if info.get("currency"):
+                    seen.append(info["currency"])
             except (OSError, ValueError) as e:
                 p.error(f"{path}: {e}")
         else:
