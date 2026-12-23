@@ -211,3 +211,34 @@ class IgnoreTest(unittest.TestCase):
             main([os.path.join(here, "..", "examples", "sample.csv"), "--soon", "0", "--ignore", "adobe"])
         self.assertIn("found 5 active", out.getvalue())
         self.assertIn("815.40 a year", out.getvalue())
+
+
+class ChargedTwice(unittest.TestCase):
+    def _netflix(self, extra):
+        t = [Txn(date(2026, m, 5), "NETFLIX.COM", 15.49) for m in (1, 2, 3, 4)]
+        return {s.name: s for s in detect(t + extra, today=date(2026, 4, 20))}["Netflix"]
+
+    def test_same_day_double_charge_is_flagged(self):
+        s = self._netflix([Txn(date(2026, 3, 5), "NETFLIX.COM", 15.49)])
+        self.assertIn("charged twice on 2026-03-05", s.flags)
+        self.assertEqual(s.charges, 4)
+        self.assertEqual(s.cadence, "monthly")
+
+    def test_repeat_a_couple_of_days_later_is_flagged_and_keeps_cadence(self):
+        s = self._netflix([Txn(date(2026, 2, 7), "NETFLIX.COM", 15.49)])
+        self.assertIn("charged twice on 2026-02-07", s.flags)
+        self.assertEqual(s.cadence, "monthly")
+
+    def test_different_amount_same_day_is_not_a_double_charge(self):
+        s = self._netflix([Txn(date(2026, 3, 5), "NETFLIX.COM", 4.00)])
+        self.assertFalse([f for f in s.flags if "charged twice" in f])
+
+    def test_billers_selling_many_things_are_not_flagged(self):
+        t = [Txn(date(2026, m, 5), "APPLE.COM/BILL", 0.99) for m in (1, 2, 3, 4)]
+        t.append(Txn(date(2026, 3, 5), "APPLE.COM/BILL", 0.99))
+        s = {x.name: x for x in detect(t, today=date(2026, 4, 20))}["Apple"]
+        self.assertFalse([f for f in s.flags if "charged twice" in f])
+
+    def test_sample_has_no_double_charges(self):
+        for s in detect(load_csv(SAMPLE), today=date(2026, 4, 20)):
+            self.assertFalse([f for f in s.flags if "charged twice" in f], s.name)

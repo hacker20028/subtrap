@@ -27,7 +27,8 @@ $ subtrap statement.csv
 - **Works with any bank.** Export CSV, OFX or QFX (or just use the PDF statement) and point
   subtrap at it. It figures out the CSV columns (Date / Posted Date, Amount / Debit+Credit,
   negative or positive charges, `$`, parentheses...).
-- **Catches the sneaky stuff:** trials that turned paid, price hikes, yearly renewals
+- **Catches the sneaky stuff:** trials that turned paid, price hikes, the same charge billed twice,
+  yearly renewals
   you forgot about, and subscriptions that already stopped.
 - **Tells you where to cancel** for common services, and when you're paying twice
   for the same job (Netflix + Hulu + Disney+, Dropbox + Google One...).

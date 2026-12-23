@@ -3,7 +3,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from statistics import median
 
-from .merchants import cancel_url, kind, normalize
+from .merchants import BILLERS, cancel_url, kind, normalize
 
 CADENCES = [  # name, typical days, tolerance, charges per year
     ("weekly", 7, 2, 52),
@@ -44,11 +44,18 @@ def detect(txns, min_charges=2, today=None):
     subs = []
     for name, ts in groups.items():
         ts.sort(key=lambda t: t.day)
-        # one charge a day per merchant is enough to measure gaps
-        dedup = []
+        # one charge per billing date is enough to measure gaps. The same amount again
+        # on the same day or a couple of days later is usually a double charge you can
+        # get back, so remember it (not for Apple/Amazon, who bill many things at one price).
+        dedup, twice = [], []
         for t in ts:
-            if dedup and dedup[-1].day == t.day:
-                continue
+            if dedup:
+                prev = dedup[-1]
+                same_amount = abs(t.amount - prev.amount) <= max(0.01, prev.amount * 0.01)
+                if prev.day == t.day or (same_amount and (t.day - prev.day).days <= 3):
+                    if same_amount and name not in BILLERS:
+                        twice.append(t.day)
+                    continue
             dedup.append(t)
         known = cancel_url(name) is not None
         if len(dedup) < min_charges and not (known and len(dedup) == 1 and False):
@@ -70,6 +77,7 @@ def detect(txns, min_charges=2, today=None):
         paid = [a for a in amounts if a >= typical * 0.3]
         if len(paid) >= 3 and latest > paid[0] * 1.01:
             flags.append(f"price went up {paid[0]:.2f} -> {latest:.2f}")
+        flags += [f"charged twice on {d}" for d in twice]
         if today is not None:
             days_by = {"weekly": 7, "monthly": 30.4, "quarterly": 91, "yearly": 365}[cadence]
             if (today - dedup[-1].day).days > days_by * 1.8:
