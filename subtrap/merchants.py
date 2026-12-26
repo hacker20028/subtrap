@@ -55,6 +55,17 @@ KNOWN = {
     "Strava": (["strava"], "https://www.strava.com/account"),
     "NordVPN": (["nordvpn", "nordsec"], "https://my.nordaccount.com"),
     "ExpressVPN": (["expressvpn"], "https://www.expressvpn.com/subscriptions"),
+    "Sling TV": (["sling tv", "sling.com"], "https://www.sling.com/account"),
+    "SiriusXM": (["siriusxm", "sirius xm"], "https://care.siriusxm.com"),
+    "Pandora": (["pandora*", "pandora.com", "pandora media", "pandora plus", "pandora premium"], None),
+    "Deezer": (["deezer"], "https://www.deezer.com/account/subscription"),
+    "Tidal": (["tidal.com", "tidal music"], None),
+    "Instacart+": (["instacart+", "instacart plus", "instacart express", "instacart membership"],
+                   "https://www.instacart.com/store/account/instacart-plus"),
+    "Kindle Unlimited": (["kindle unlimited", "kindle unltd"], "https://www.amazon.com/kindle-dbs/ku/ku-central"),
+    "Skillshare": (["skillshare"], "https://www.skillshare.com/settings/payments"),
+    "Coursera": (["coursera"], "https://www.coursera.org/my-purchases/subscriptions"),
+    "Perplexity": (["perplexity"], None),
     "Walmart+": (["walmart+", "walmart plus", "wmt plus"], "https://www.walmart.com/plus/account"),
 }
 
@@ -64,13 +75,14 @@ _UPI_JUNK = re.compile(r"\S+@\S+|\b[a-z]{4}0[a-z0-9]{6}\b|\b(upi|nach|ach d|imps
 # services that mostly do the same job; two or more of a kind is worth a second look
 KINDS = {
     "video streaming": ["Netflix", "Disney+", "Hulu", "Max", "Paramount+", "Peacock",
-                        "JioHotstar", "ZEE5", "SonyLIV", "Airtel Xstream", "Crunchyroll"],
-    "music": ["Spotify", "YouTube Premium"],
+                        "JioHotstar", "ZEE5", "SonyLIV", "Airtel Xstream", "Crunchyroll", "Sling TV"],
+    "music": ["Spotify", "YouTube Premium", "SiriusXM", "Pandora", "Deezer", "Tidal"],
     "cloud storage": ["Dropbox", "Google One", "iCloud", "Microsoft 365"],
-    "AI chat": ["ChatGPT", "Claude"],
+    "AI chat": ["ChatGPT", "Claude", "Perplexity"],
     "game subscriptions": ["Xbox Game Pass", "PlayStation Plus", "Nintendo Online"],
     "fitness": ["Peloton", "Planet Fitness", "Cult.fit"],
     "food delivery": ["DashPass", "Uber One", "Swiggy One", "Zomato Gold"],
+    "online courses": ["Skillshare", "Coursera"],
     "VPN": ["NordVPN", "ExpressVPN"],
     "meditation": ["Headspace", "Calm"],
     "design tools": ["Adobe", "Canva"],
@@ -88,10 +100,21 @@ _NOISE = re.compile(
 BILLERS = {"Microsoft 365", "Apple", "Amazon Prime"}
 
 
+# short words that also sit inside other shops' names ("officemax.com", "canvas prints"),
+# so they have to stand on their own
+WHOLE_WORDS = {"max.com", "canva"}
+
+
+def _mentions(word, low):
+    if word in WHOLE_WORDS:
+        return re.search(rf"(?<![a-z0-9]){re.escape(word)}(?![a-z0-9])", low) is not None
+    return word in low
+
+
 def normalize(desc):
     """'NETFLIX.COM 866-579-7172 CA' -> 'Netflix'; unknown names get a cleaned key."""
     low = desc.lower()
-    hits = [name for name, (words, _) in KNOWN.items() if any(w in low for w in words)]
+    hits = [name for name, (words, _) in KNOWN.items() if any(_mentions(w, low) for w in words)]
     if hits:
         return next((n for n in hits if n not in BILLERS), hits[0])
     key = _NOISE.sub(" ", _UPI_JUNK.sub(" ", low))

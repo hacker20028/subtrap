@@ -5,7 +5,7 @@ from datetime import date
 
 from subtrap import detect, load_csv, overlaps
 from subtrap.io import Txn
-from subtrap.merchants import normalize
+from subtrap.merchants import KINDS, KNOWN, normalize
 
 HERE = os.path.dirname(__file__)
 SAMPLE = os.path.join(HERE, "..", "examples", "sample.csv")
@@ -57,6 +57,44 @@ class Parsing(unittest.TestCase):
         self.assertEqual(normalize("SQ *JOES COFFEE 4421"), normalize("SQ *JOES COFFEE 9982"))
 
 
+class Merchants(unittest.TestCase):
+    def test_new_services(self):
+        for desc, name in [
+            ("SLING TV LLC 888-388-6210 CO", "Sling TV"),
+            ("SIRIUSXM.COM/ACCT 888-635-5144", "SiriusXM"),
+            ("SXM*SIRIUSXM RADIO", "SiriusXM"),
+            ("PANDORA*INTERNET RADIO", "Pandora"),
+            ("DEEZER PREMIUM", "Deezer"),
+            ("TIDAL.COM MUSIC", "Tidal"),
+            ("INSTACART+ ANNUAL MEMBERSHIP", "Instacart+"),
+            ("Kindle Unltd*2K4 888-802-3080", "Kindle Unlimited"),
+            ("SKILLSHARE.COM", "Skillshare"),
+            ("COURSERA.ORG", "Coursera"),
+            ("PERPLEXITY AI INC", "Perplexity"),
+        ]:
+            self.assertEqual(normalize(desc), name, desc)
+
+    def test_lookalikes_are_not_the_service(self):
+        for desc, wrong in [
+            ("OFFICEMAX.COM 800-283-7674", "Max"),
+            ("CANVASPOP.COM", "Canva"),
+            ("CANVAS PRINTS CO", "Canva"),
+            ("INSTACART SAN FRANCISCO", "Instacart+"),  # an ordinary grocery order
+            ("PANDORA JEWELRY BOSTON", "Pandora"),
+        ]:
+            self.assertNotEqual(normalize(desc), wrong, desc)
+
+    def test_the_real_ones_still_match(self):
+        self.assertEqual(normalize("HELP.MAX.COM NY"), "Max")
+        self.assertEqual(normalize("CANVA* I04512-123 SYDNEY"), "Canva")
+        self.assertEqual(normalize("CANVA.COM"), "Canva")
+
+    def test_kinds_only_name_known_merchants(self):
+        for names in KINDS.values():
+            for n in names:
+                self.assertIn(n, KNOWN)
+
+
 class Stopped(unittest.TestCase):
     def test_looks_stopped(self):
         t = [Txn(date(2025, m, 1), "HULU", 7.99) for m in (1, 2, 3)]
@@ -91,7 +129,7 @@ if __name__ == "__main__":
 
 class NewMerchants(unittest.TestCase):
     def test_descriptors(self):
-        from subtrap.merchants import normalize
+        from subtrap.merchants import KINDS, KNOWN, normalize
         for desc, name in [("CRUNCHYROLL*MEMBERSHIP", "Crunchyroll"), ("GITHUB, INC.", "GitHub"),
                            ("WMT PLUS NOV 2026", "Walmart+"), ("CALM.COM SAN FRANCISCO", "Calm"),
                            ("CALMING TEAS LLC", "Calming Teas")]:
