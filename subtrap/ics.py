@@ -1,23 +1,35 @@
 """Calendar reminders (.ics) a few days before each expected renewal."""
-from datetime import timedelta
+from calendar import monthrange
+from datetime import date, timedelta
 
-from .detect import CADENCES
-
-_DAYS = {name: days for name, days, _, _ in CADENCES}
+_MONTHS = {"monthly": 1, "quarterly": 3, "yearly": 12}
 
 
 def _esc(text):
-    return (str(text).replace("\\", "\\\\").replace(";", "\;")
+    return (str(text).replace("\\", "\\\\").replace(";", "\\;")
             .replace(",", "\\,").replace("\n", "\\n"))
 
 
+def _month_end(d):
+    return monthrange(d.year, d.month)[1]
+
+
 def next_renewal(sub, today):
-    days = _DAYS.get(sub.cadence)
-    if not days:
+    """The first expected charge after `today`, on the same day of the month as before."""
+    if sub.cadence == "weekly":
+        return sub.last + timedelta(days=7 * max(1, (today - sub.last).days // 7 + 1))
+    step = _MONTHS.get(sub.cadence)
+    if not step:
         return None
-    nxt = sub.last
-    while nxt <= today:
-        nxt = nxt + timedelta(days=round(days))
+    # something billed on the 31st lands on the 28th in February, then goes back to the 31st
+    day = sub.last.day
+    if day == _month_end(sub.last):
+        day = max(day, sub.first.day)
+    nxt, months = sub.last, sub.last.year * 12 + sub.last.month - 1
+    while nxt <= max(today, sub.last):
+        months += step
+        nxt = date(months // 12, months % 12 + 1, 1)
+        nxt = nxt.replace(day=min(day, _month_end(nxt)))
     return nxt
 
 
